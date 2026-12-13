@@ -22,7 +22,8 @@ class StrategyConfig(StrictModel):
     min_side_ratio: float = Field(default=0.20, gt=0, le=0.5)
     max_range_bps: float = Field(default=120, gt=0)
     max_trend_bps: float = Field(default=45, gt=0)
-    max_spread_bps: float = Field(default=250, gt=0)
+    min_spread_bps: float = Field(default=50, ge=0, allow_inf_nan=False)
+    max_spread_bps: float = Field(default=250, gt=0, allow_inf_nan=False)
     entry_offset_bps: float = Field(default=8, ge=0)
     exit_offset_bps: float = Field(default=12, gt=0)
     min_net_edge_bps: float = Field(default=3, ge=0)
@@ -46,6 +47,8 @@ class StrategyConfig(StrictModel):
             raise ValueError("min_baseline_buckets не может превышать baseline_buckets")
         if self.max_order_quote > self.max_inventory_quote:
             raise ValueError("max_order_quote не может превышать max_inventory_quote")
+        if self.min_spread_bps >= self.max_spread_bps:
+            raise ValueError("min_spread_bps должен быть меньше max_spread_bps")
         return self
 
 

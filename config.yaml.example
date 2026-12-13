@@ -15,6 +15,7 @@ strategy:
   min_side_ratio: 0.20
   max_range_bps: 120
   max_trend_bps: 45
+  min_spread_bps: 50  # Строго больше 0,5% для сигнала и входа.
   max_spread_bps: 250
   entry_offset_bps: 8
   exit_offset_bps: 12

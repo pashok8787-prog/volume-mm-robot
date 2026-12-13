@@ -13,8 +13,8 @@ def demo_events() -> list[Trade | OrderBook]:
             OrderBook(
                 symbol="DEMO",
                 timestamp_ms=timestamp,
-                bids=((99.95, 10.0), (99.90, 20.0)),
-                asks=((100.05, 10.0), (100.10, 20.0)),
+                bids=((99.70, 10.0), (99.60, 20.0)),
+                asks=((100.30, 10.0), (100.40, 20.0)),
             )
         )
 
@@ -39,8 +39,8 @@ def demo_events() -> list[Trade | OrderBook]:
                 side = Side.BUY if part % 2 == 0 else Side.SELL
                 trade(second + 0.1 + part * 0.15, side, 100.0, 1.5)
     book(35.0)
-    trade(35.1, Side.SELL, 99.91, 5.0)
+    trade(35.1, Side.SELL, 99.69, 5.0)
     book(35.2)
-    trade(35.3, Side.BUY, 100.06, 5.0)
+    trade(35.3, Side.BUY, 100.31, 5.0)
     book(35.4)
     return events

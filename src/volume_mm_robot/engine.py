@@ -5,6 +5,8 @@ import logging
 import math
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
+from decimal import Decimal
 from typing import Any
 
 from volume_mm_robot.brokers import Broker, FillCallback, OrderCallback, OrderRejected, PaperBroker
@@ -85,7 +87,7 @@ class MarketMakingRobot:
         book = self.book
         return (
             book is not None
-            and 0 < book.best_bid < book.best_ask
+            and 0 < book.best_bid < book.best_ask < math.inf
             and abs(timestamp_ms - book.timestamp_ms) <= self.config.strategy.max_book_age_ms
         )
 
@@ -124,7 +126,12 @@ class MarketMakingRobot:
             return
 
         signal = self.detector.evaluate(timestamp_ms)
-        self._record_signal(signal)
+        spread_bps = book.spread_bps
+        if signal.active:
+            reason = self._entry_spread_reason(book)
+            if reason is not None:
+                signal = replace(signal, active=False, reason=reason)
+        self._record_signal(signal, spread_bps)
         if self.position.quantity != 0:
             await self._cancel_all_entries()
             if self.position.quantity != 0:
@@ -146,13 +153,22 @@ class MarketMakingRobot:
             return
         await self._manage_entries(timestamp_ms, book, signal)
 
+    def _entry_spread_reason(self, book: OrderBook) -> str | None:
+        # Work with quoted decimal prices and cross multiplication so exactly 50 bps
+        # cannot pass a strict 50 bps floor due to floating-point rounding.
+        bid, ask = Decimal(str(book.best_bid)), Decimal(str(book.best_ask))
+        scaled_gap = (ask - bid) * 20_000
+        price_sum = bid + ask
+        config = self.config.strategy
+        if scaled_gap <= price_sum * Decimal(str(config.min_spread_bps)):
+            return "spread_too_narrow"
+        if scaled_gap > price_sum * Decimal(str(config.max_spread_bps)):
+            return "spread_filter"
+        return None
+
     async def _manage_entries(self, timestamp_ms: int, book: OrderBook, signal: FlowSignal) -> None:
         config = self.config.strategy
         midpoint = book.midpoint
-        if book.spread_bps <= 0 or book.spread_bps > config.max_spread_bps:
-            self.stats.reason("spread_filter")
-            await self._cancel_all_entries()
-            return
         bid = self.rules.price(
             min(book.best_bid, midpoint * (1 - config.entry_offset_bps / 10_000)), Side.BUY
         )
@@ -336,7 +352,7 @@ class MarketMakingRobot:
             None,
         )
 
-    def _record_signal(self, signal: FlowSignal) -> None:
+    def _record_signal(self, signal: FlowSignal, spread_bps: float) -> None:
         previous = self._last_signal
         changed = previous is None or previous.reason != signal.reason or previous.active != signal.active
         if signal.active and (previous is None or not previous.active):
@@ -354,6 +370,7 @@ class MarketMakingRobot:
                 volume_ratio=signal.volume_ratio if math.isfinite(signal.volume_ratio) else None,
                 range_bps=signal.range_bps,
                 trend_bps=signal.trend_bps,
+                book_spread_bps=spread_bps,
             )
         self._last_signal = signal
 
